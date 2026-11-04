@@ -1,0 +1,40 @@
+services:
+  frontend:
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:5001/api}
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+
+  backend:
+    build: ./server
+    ports:
+      - "5001:5001"
+    environment:
+      PORT: 5001
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017/brandscope}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      JWT_EXPIRE: ${JWT_EXPIRE:-7d}
+      CTR_MODEL_URL: http://ctr-model:8000
+      CTR_MODEL_TIMEOUT_MS: ${CTR_MODEL_TIMEOUT_MS:-30000}
+      CTR_MODEL_API_KEY: ${CTR_MODEL_API_KEY:-}
+    depends_on:
+      - mongo
+      - ctr-model
+
+  ctr-model:
+    build: ./ctr-service
+    environment:
+      CTR_MODEL_API_KEY: ${CTR_MODEL_API_KEY:-}
+
+  mongo:
+    image: mongo:7
+    volumes:
+      - mongo-data:/data/db
+
+volumes:
+  mongo-data:

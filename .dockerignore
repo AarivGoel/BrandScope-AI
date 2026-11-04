@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+.next/
+node_modules/
+server/
+ctr-service/
+__MACOSX/
+*.zip
