@@ -31,6 +31,9 @@ const PORT = process.env.PORT || 5001;
 // Allowed frontend origins
 const allowedOrigins = [
   process.env.FRONTEND_URL,
+  'https://brandscope-ai.vercel.app',
+  'https://brandscopeai.co.in',
+  'https://www.brandscopeai.co.in',
   'http://localhost:3000',
   'http://localhost:3001',
   'http://localhost:3002'
