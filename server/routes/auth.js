@@ -1,16 +1,10 @@
 const express = require('express');
-const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const Company = require('../models/Company');
 const { detectSegment } = require('../services/segmentDetector');
 const { protect } = require('../middleware/auth');
+const { issueToken, endSession } = require('../services/sessionTracker');
 const router = express.Router();
-
-const generateToken = (id) => {
-  return jwt.sign({ id }, process.env.JWT_SECRET || 'brandscope_ai_secret_key_change_in_production_2026', {
-    expiresIn: process.env.JWT_EXPIRE || '7d'
-  });
-};
 
 router.post('/register', async (req, res) => {
   try {
@@ -41,9 +35,11 @@ router.post('/register', async (req, res) => {
       detectedSegment
     });
 
+    const token = await issueToken(user, req, 'register');
+
     res.status(201).json({
       success: true,
-      token: generateToken(user._id),
+      token,
       user: {
         _id: user._id,
         companyName: user.companyName,
@@ -74,9 +70,16 @@ router.post('/login', async (req, res) => {
       return res.status(401).json({ success: false, message: 'Invalid credentials' });
     }
 
+    // The shared admin account signs in through the separate admin portal only.
+    if (user.role === 'admin') {
+      return res.status(403).json({ success: false, message: 'Admin accounts must sign in at /admin/login' });
+    }
+
+    const token = await issueToken(user, req, 'login');
+
     res.json({
       success: true,
-      token: generateToken(user._id),
+      token,
       user: {
         _id: user._id,
         companyName: user.companyName,
@@ -101,6 +104,16 @@ router.get('/me', protect, async (req, res) => {
     },
     company
   });
+});
+
+// Records a logout event for the current session (if the token carries a session id).
+router.post('/logout', protect, async (req, res) => {
+  try {
+    await endSession(req.sessionId);
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Logout could not be recorded' });
+  }
 });
 
 module.exports = router;

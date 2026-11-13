@@ -42,6 +42,22 @@ const userSchema = new mongoose.Schema({
   ],
   default: 'general'
 },
+  // Admin support (additive). Existing documents without this field are treated as 'user'.
+  role: {
+    type: String,
+    enum: ['user', 'admin'],
+    default: 'user',
+    index: true
+  },
+  // Activity tracking (additive, populated from the time admin tracking was deployed)
+  lastLoginAt: {
+    type: Date,
+    default: null
+  },
+  lastActivityAt: {
+    type: Date,
+    default: null
+  },
   createdAt: {
     type: Date,
     default: Date.now

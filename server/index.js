@@ -24,6 +24,7 @@ const brandRoutes = require('./routes/brand');
 const historyRoutes = require('./routes/history');
 const insightsRoutes = require('./routes/insights');
 const pdfRoutes = require('./routes/pdf');
+const adminRoutes = require('./routes/admin');
 
 const app = express();
 const PORT = process.env.PORT || 5001;
@@ -86,6 +87,7 @@ app.use('/api/brand', brandRoutes);
 app.use('/api/history', historyRoutes);
 app.use('/api/insights', insightsRoutes);
 app.use('/api/pdf', pdfRoutes);
+app.use('/api/admin', adminRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => {

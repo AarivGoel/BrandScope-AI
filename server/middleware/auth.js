@@ -1,5 +1,7 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const LoginSession = require('../models/LoginSession');
+const { touchActivity, JWT_SECRET } = require('../services/sessionTracker');
 
 const protect = async (req, res, next) => {
   let token;
@@ -13,15 +15,34 @@ const protect = async (req, res, next) => {
   }
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'brandscope_ai_secret_key_change_in_production_2026');
+    const decoded = jwt.verify(token, JWT_SECRET());
     req.user = await User.findById(decoded.id);
     if (!req.user) {
       return res.status(401).json({ success: false, message: 'User not found' });
     }
+
+    // Session tracking (tokens issued before tracking existed have no `sid` and keep working).
+    if (decoded.sid) {
+      const session = await LoginSession.findOne({ sessionId: decoded.sid }).select('logoutAt').lean();
+      if (session && session.logoutAt) {
+        return res.status(401).json({ success: false, message: 'Session has ended, please log in again' });
+      }
+      req.sessionId = decoded.sid;
+    }
+    touchActivity(req.sessionId, req.user._id);
+
     next();
   } catch (error) {
     return res.status(401).json({ success: false, message: 'Not authorized, token failed' });
   }
 };
 
-module.exports = { protect };
+// Must be used after `protect`. Role is read from the database, never from the token.
+const requireAdmin = (req, res, next) => {
+  if (!req.user || req.user.role !== 'admin') {
+    return res.status(403).json({ success: false, message: 'Admin access required' });
+  }
+  next();
+};
+
+module.exports = { protect, requireAdmin };

@@ -64,6 +64,8 @@ export function Providers({ children }) {
   }
 
   const logout = () => {
+    // Record the logout event server-side (best effort; never blocks logout).
+    if (localStorage.getItem('bs_token')) api.auth.logout().catch(() => {})
     setUser(null)
     setCompany(null)
     localStorage.removeItem('bs_token')
