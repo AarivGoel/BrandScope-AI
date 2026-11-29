@@ -97,7 +97,7 @@ router.post(
     res.json({ success: true, ...result, analysisId: analysis._id });
   } catch (error) {
     console.error('[BrandRoute] Error:', error.message);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
 });
 

@@ -48,7 +48,8 @@ router.post('/register', async (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    console.error('[auth/register]', error);
+  res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
 });
 
@@ -88,7 +89,8 @@ router.post('/login', async (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    console.error('[auth/login]', error);
+  res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
 });
 

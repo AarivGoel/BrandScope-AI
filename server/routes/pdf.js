@@ -92,7 +92,8 @@ router.get('/report/:id', protect, async (req, res) => {
 
     doc.end();
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    console.error('[pdf/report]', error);
+  res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
 });
 

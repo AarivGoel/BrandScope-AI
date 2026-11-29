@@ -12,7 +12,8 @@ router.get('/', protect, async (req, res) => {
     }
     res.json({ success: true, company });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    console.error('[company/GET]', error);
+    res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
 });
 
@@ -40,7 +41,8 @@ router.put('/', protect, async (req, res) => {
 
     res.json({ success: true, company });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+   console.error('[company/PUT]', error);
+  res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
 });
 
@@ -50,7 +52,8 @@ router.post('/detect-segment', protect, async (req, res) => {
     const segment = detectSegment(companyName || req.user.companyName, website || '');
     res.json({ success: true, detectedSegment: segment });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    console.error('[company/detect-segment]', error);
+    res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
 });
 
