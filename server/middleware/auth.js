@@ -1,7 +1,7 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const LoginSession = require('../models/LoginSession');
-const { touchActivity, JWT_SECRET } = require('../services/sessionTracker');
+const { touchActivity, endSession, JWT_SECRET } = require('../services/sessionTracker');
 
 const protect = async (req, res, next) => {
   let token;
@@ -23,9 +23,17 @@ const protect = async (req, res, next) => {
 
     // Session tracking (tokens issued before tracking existed have no `sid` and keep working).
     if (decoded.sid) {
-      const session = await LoginSession.findOne({ sessionId: decoded.sid }).select('logoutAt').lean();
+      const session = await LoginSession.findOne({ sessionId: decoded.sid }).select('logoutAt lastActivityAt').lean();
       if (session && session.logoutAt) {
         return res.status(401).json({ success: false, message: 'Session has ended, please log in again' });
+      }
+      const idleTimeoutMinutes = Number(process.env.SESSION_IDLE_TIMEOUT_MINUTES) || 30;
+      if (session && session.lastActivityAt) {
+        const idleMinutes = (Date.now() - new Date(session.lastActivityAt).getTime()) / 60000;
+        if (idleMinutes > idleTimeoutMinutes) {
+          await endSession(decoded.sid);
+          return res.status(401).json({ success: false, message: 'Session expired due to inactivity, please log in again' });
+        }
       }
       req.sessionId = decoded.sid;
     }

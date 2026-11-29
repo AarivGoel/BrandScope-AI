@@ -3,7 +3,16 @@ const jwt = require('jsonwebtoken');
 const LoginSession = require('../models/LoginSession');
 const User = require('../models/User');
 
-const JWT_SECRET = () => process.env.JWT_SECRET || 'brandscope_ai_secret_key_change_in_production_2026';
+const JWT_SECRET = () => {
+  const secret = process.env.JWT_SECRET;
+  if (!secret || secret.length < 32) {
+    throw new Error(
+      'JWT_SECRET environment variable is missing or too short (minimum 32 characters). ' +
+      'Refusing to issue or verify tokens with an insecure secret.'
+    );
+  }
+  return secret;
+};
 const ACTIVITY_THROTTLE_MS = 60 * 1000;
 
 function clientIp(req) {
