@@ -35,9 +35,9 @@ router.post(
     uploadFields(req, res, (err) => {
       if (err) {
         console.error('[BrandRoute] Upload error:', err.message);
-        return res.status(400).json({
+ return res.status(400).json({
           success: false,
-          message: err.message
+          message: 'File upload failed. Please check the file type and size (max 10MB).'
         });
       }
       next();

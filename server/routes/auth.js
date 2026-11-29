@@ -6,6 +6,36 @@ const { protect } = require('../middleware/auth');
 const { issueToken, endSession } = require('../services/sessionTracker');
 const router = express.Router();
 
+// ─── Brute-force / dictionary-attack protection for normal user login ──────
+// In-memory per-process lockout, keyed by IP + email. Resets on server restart,
+// which is an accepted trade-off on a single free-tier instance (see report notes).
+const failedAttempts = new Map();
+const LOCK_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+const MAX_FAILURES = 5;
+
+function attemptKey(req, email) {
+  const fwd = req.headers['x-forwarded-for'];
+  const ip = (typeof fwd === 'string' && fwd.split(',')[0].trim()) || req.socket?.remoteAddress || '';
+  return `${ip}|${email}`;
+}
+
+function isLocked(key) {
+  const entry = failedAttempts.get(key);
+  if (!entry) return false;
+  return entry.count >= MAX_FAILURES && Date.now() - entry.first < LOCK_WINDOW_MS;
+}
+
+function recordFailure(key) {
+  const now = Date.now();
+  const entry = failedAttempts.get(key);
+  const fresh = !entry || now - entry.first >= LOCK_WINDOW_MS;
+  failedAttempts.set(key, fresh ? { count: 1, first: now } : { count: entry.count + 1, first: entry.first });
+}
+
+function clearFailures(key) {
+  failedAttempts.delete(key);
+}
+
 router.post('/register', async (req, res) => {
   try {
     const { companyName, email, password, customerSegment } = req.body;
@@ -49,25 +79,33 @@ router.post('/register', async (req, res) => {
     });
   } catch (error) {
     console.error('[auth/register]', error);
-  res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
+    res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
 });
 
 router.post('/login', async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
 
     if (!email || !password) {
       return res.status(400).json({ success: false, message: 'Please provide email and password' });
     }
 
+    const key = attemptKey(req, email);
+    if (isLocked(key)) {
+      return res.status(429).json({ success: false, message: 'Too many failed attempts. Try again in 15 minutes.' });
+    }
+
     const user = await User.findOne({ email }).select('+password');
     if (!user) {
+      recordFailure(key);
       return res.status(401).json({ success: false, message: 'Invalid credentials' });
     }
 
     const isMatch = await user.comparePassword(password);
     if (!isMatch) {
+      recordFailure(key);
       return res.status(401).json({ success: false, message: 'Invalid credentials' });
     }
 
@@ -76,6 +114,7 @@ router.post('/login', async (req, res) => {
       return res.status(403).json({ success: false, message: 'Admin accounts must sign in at /admin/login' });
     }
 
+    clearFailures(key);
     const token = await issueToken(user, req, 'login');
 
     res.json({
@@ -90,7 +129,7 @@ router.post('/login', async (req, res) => {
     });
   } catch (error) {
     console.error('[auth/login]', error);
-  res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
+    res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
 });
 
