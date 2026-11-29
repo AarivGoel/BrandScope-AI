@@ -1,24 +1,9 @@
 const crypto = require('crypto');
-const nodemailer = require('nodemailer');
 
 const OTP_LENGTH = 6;
 const OTP_EXPIRY_MINUTES = 10;
 const MAX_VERIFY_ATTEMPTS = 5;
-
-let transporter = null;
-function getTransporter() {
-  if (transporter) return transporter;
-  const user = process.env.EMAIL_USER;
-  const pass = process.env.EMAIL_APP_PASSWORD;
-  if (!user || !pass) {
-    throw new Error('EMAIL_USER or EMAIL_APP_PASSWORD is not set. Cannot send OTP emails.');
-  }
-  transporter = nodemailer.createTransport({
-    service: 'gmail',
-    auth: { user, pass }
-  });
-  return transporter;
-}
+const BREVO_SEND_URL = 'https://api.brevo.com/v3/smtp/email';
 
 function generateOtp() {
   // Random 6-digit code, always zero-padded (e.g. "004821").
@@ -28,6 +13,40 @@ function generateOtp() {
 
 function hashOtp(code) {
   return crypto.createHash('sha256').update(code).digest('hex');
+}
+
+/**
+ * Sends the OTP email via Brevo's HTTPS API (not SMTP). Render's free tier blocks
+ * outbound SMTP ports entirely, so a traditional mail library (e.g. nodemailer over
+ * Gmail SMTP) can never connect from there — an HTTPS API call is unaffected by that
+ * restriction, since it's just an ordinary web request like any other.
+ */
+async function sendOtpEmail(toEmail, code) {
+  const apiKey = process.env.BREVO_API_KEY;
+  const senderEmail = process.env.EMAIL_USER;
+  if (!apiKey || !senderEmail) {
+    throw new Error('BREVO_API_KEY or EMAIL_USER is not set. Cannot send OTP emails.');
+  }
+
+  const res = await fetch(BREVO_SEND_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'api-key': apiKey
+    },
+    body: JSON.stringify({
+      sender: { name: 'BrandScope AI', email: senderEmail },
+      to: [{ email: toEmail }],
+      subject: 'Your BrandScope AI login code',
+      htmlContent: `<p>Your login code is <strong style="font-size:20px;letter-spacing:4px;">${code}</strong></p>
+                    <p>It expires in ${OTP_EXPIRY_MINUTES} minutes. If you did not request this, you can ignore this email.</p>`
+    })
+  });
+
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    throw new Error(`Brevo send failed (${res.status}): ${body.slice(0, 300)}`);
+  }
 }
 
 /**
@@ -42,15 +61,7 @@ async function createAndSendOtp(user) {
   user.otpAttempts = 0;
   await user.save();
 
-  const mailer = getTransporter();
-  await mailer.sendMail({
-    from: `"BrandScope AI" <${process.env.EMAIL_USER}>`,
-    to: user.email,
-    subject: 'Your BrandScope AI login code',
-    text: `Your login code is ${code}. It expires in ${OTP_EXPIRY_MINUTES} minutes. If you did not request this, you can ignore this email.`,
-    html: `<p>Your login code is <strong style="font-size:20px;letter-spacing:4px;">${code}</strong></p>
-           <p>It expires in ${OTP_EXPIRY_MINUTES} minutes. If you did not request this, you can ignore this email.</p>`
-  });
+  await sendOtpEmail(user.email, code);
 }
 
 /**
