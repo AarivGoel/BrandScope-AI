@@ -31,8 +31,17 @@ export function Providers({ children }) {
     setLoading(false)
   }, [])
 
+  // Step 1: send email + password. If correct, the server emails a one-time code
+  // and responds with otpRequired: true instead of a token — no login happens yet.
   const login = async (email, password) => {
     const data = await api.auth.login({ email, password })
+    return data
+  }
+
+  // Step 2: send the emailed code. Only on success do we actually get a token
+  // and consider the user logged in.
+  const verifyLoginOtp = async (email, code) => {
+    const data = await api.auth.verifyOtp({ email, code })
     if (data.success) {
       localStorage.setItem('bs_token', data.token)
       localStorage.setItem('bs_user', JSON.stringify(data.user))
@@ -86,7 +95,7 @@ export function Providers({ children }) {
   if (!mounted || loading) return null
 
   return (
-    <AuthContext.Provider value={{ user, company, login, register, logout, refreshCompany }}>
+    <AuthContext.Provider value={{ user, company, login, verifyLoginOtp, register, logout, refreshCompany }}>
       {children}
     </AuthContext.Provider>
   )

@@ -58,6 +58,23 @@ const userSchema = new mongoose.Schema({
     type: Date,
     default: null
   },
+  // Email OTP (2FA) fields. Hash only is stored, never the plain code.
+  // select: false keeps these out of normal queries/API responses by default.
+  otpCode: {
+    type: String,
+    default: undefined,
+    select: false
+  },
+  otpExpiresAt: {
+    type: Date,
+    default: undefined,
+    select: false
+  },
+  otpAttempts: {
+    type: Number,
+    default: 0,
+    select: false
+  },
   createdAt: {
     type: Date,
     default: Date.now
@@ -78,6 +95,9 @@ userSchema.methods.comparePassword = async function(candidatePassword) {
 userSchema.methods.toJSON = function() {
   const obj = this.toObject();
   delete obj.password;
+  delete obj.otpCode;
+  delete obj.otpExpiresAt;
+  delete obj.otpAttempts;
   return obj;
 };
 

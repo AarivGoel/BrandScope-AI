@@ -7,26 +7,61 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { ArrowRight, Sparkles, Loader2, AlertCircle } from 'lucide-react'
+import { ArrowRight, Sparkles, Loader2, AlertCircle, ShieldCheck } from 'lucide-react'
 
 export default function LoginPage() {
+  const [step, setStep] = useState('credentials') // 'credentials' | 'otp'
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [code, setCode] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const { login } = useAuth()
+  const [info, setInfo] = useState('')
+  const { login, verifyLoginOtp } = useAuth()
   const router = useRouter()
 
-  const handleSubmit = async (e) => {
+  const handleCredentialsSubmit = async (e) => {
     e.preventDefault()
     if (!email || !password) return
     setLoading(true)
     setError('')
     try {
-      await login(email, password)
-      router.push('/dashboard')
+      const data = await login(email, password)
+      if (data.otpRequired) {
+        setStep('otp')
+        setInfo('We emailed a 6-digit code to ' + email + '. Enter it below to finish logging in.')
+      }
     } catch (err) {
       setError(err.message || 'Login failed')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleOtpSubmit = async (e) => {
+    e.preventDefault()
+    if (!code) return
+    setLoading(true)
+    setError('')
+    try {
+      await verifyLoginOtp(email, code)
+      router.push('/dashboard')
+    } catch (err) {
+      setError(err.message || 'Incorrect or expired code')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleResend = async () => {
+    setLoading(true)
+    setError('')
+    setInfo('')
+    try {
+      await login(email, password)
+      setInfo('A new code has been sent to ' + email + '.')
+    } catch (err) {
+      setError(err.message || 'Could not resend code')
     } finally {
       setLoading(false)
     }
@@ -43,8 +78,12 @@ export default function LoginPage() {
               </div>
               <div className="font-bold text-xl">BrandScope <span className="text-coral">AI</span></div>
             </div>
-            <CardTitle className="font-display text-2xl">Welcome back</CardTitle>
-            <p className="text-sm text-muted">Sign in to your dashboard</p>
+            <CardTitle className="font-display text-2xl">
+              {step === 'credentials' ? 'Welcome back' : 'Enter your code'}
+            </CardTitle>
+            <p className="text-sm text-muted">
+              {step === 'credentials' ? 'Sign in to your dashboard' : 'Check your email for a 6-digit code'}
+            </p>
           </CardHeader>
           <CardContent>
             {error && (
@@ -52,23 +91,63 @@ export default function LoginPage() {
                 <AlertCircle className="w-4 h-4 shrink-0" />{error}
               </div>
             )}
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <Label className="text-sm font-medium">Email</Label>
-                <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" className="mt-1.5" required />
+            {info && !error && (
+              <div className="flex items-center gap-2 p-3 mb-4 rounded-lg bg-blue-50 border border-blue-100 text-blue-700 text-sm">
+                <ShieldCheck className="w-4 h-4 shrink-0" />{info}
               </div>
-              <div>
-                <Label className="text-sm font-medium">Password</Label>
-                <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" className="mt-1.5" required />
+            )}
+
+            {step === 'credentials' && (
+              <form onSubmit={handleCredentialsSubmit} className="space-y-4">
+                <div>
+                  <Label className="text-sm font-medium">Email</Label>
+                  <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" className="mt-1.5" required />
+                </div>
+                <div>
+                  <Label className="text-sm font-medium">Password</Label>
+                  <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" className="mt-1.5" required />
+                </div>
+                <Button type="submit" disabled={loading} className="w-full bg-coral text-white hover:bg-coral-dark h-11">
+                  {loading ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Signing in...</> : <>Log In <ArrowRight className="w-4 h-4 ml-2" /></>}
+                </Button>
+              </form>
+            )}
+
+            {step === 'otp' && (
+              <form onSubmit={handleOtpSubmit} className="space-y-4">
+                <div>
+                  <Label className="text-sm font-medium">6-digit code</Label>
+                  <Input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={code}
+                    onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+                    placeholder="123456"
+                    className="mt-1.5 text-center text-lg tracking-[0.5em]"
+                    required
+                  />
+                </div>
+                <Button type="submit" disabled={loading} className="w-full bg-coral text-white hover:bg-coral-dark h-11">
+                  {loading ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Verifying...</> : <>Verify & Log In <ArrowRight className="w-4 h-4 ml-2" /></>}
+                </Button>
+                <div className="flex items-center justify-between text-sm">
+                  <button type="button" onClick={() => { setStep('credentials'); setCode(''); setError(''); setInfo('') }} className="text-muted hover:underline">
+                    Back
+                  </button>
+                  <button type="button" onClick={handleResend} disabled={loading} className="text-coral font-semibold hover:underline">
+                    Resend code
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {step === 'credentials' && (
+              <div className="text-center text-sm text-muted mt-6">
+                Don&apos;t have an account?{' '}
+                <button onClick={() => router.push('/register')} className="text-coral font-semibold hover:underline">Sign up</button>
               </div>
-              <Button type="submit" disabled={loading} className="w-full bg-coral text-white hover:bg-coral-dark h-11">
-                {loading ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Signing in...</> : <>Log In <ArrowRight className="w-4 h-4 ml-2" /></>}
-              </Button>
-            </form>
-            <div className="text-center text-sm text-muted mt-6">
-              Don&apos;t have an account?{' '}
-              <button onClick={() => router.push('/register')} className="text-coral font-semibold hover:underline">Sign up</button>
-            </div>
+            )}
           </CardContent>
         </Card>
       </div>

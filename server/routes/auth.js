@@ -4,6 +4,7 @@ const Company = require('../models/Company');
 const { detectSegment } = require('../services/segmentDetector');
 const { protect } = require('../middleware/auth');
 const { issueToken, endSession } = require('../services/sessionTracker');
+const { createAndSendOtp, verifyOtp } = require('../services/otpService');
 const router = express.Router();
 
 // ─── Brute-force / dictionary-attack protection for normal user login ──────
@@ -83,6 +84,7 @@ router.post('/register', async (req, res) => {
   }
 });
 
+// ─── Step 1: verify password, then email an OTP instead of logging in directly ──
 router.post('/login', async (req, res) => {
   try {
     const email = String(req.body?.email || '').trim().toLowerCase();
@@ -115,6 +117,47 @@ router.post('/login', async (req, res) => {
     }
 
     clearFailures(key);
+
+    try {
+      await createAndSendOtp(user);
+    } catch (otpError) {
+      console.error('[auth/login] Could not send OTP:', otpError.message);
+      return res.status(500).json({ success: false, message: 'Could not send login code. Please try again shortly.' });
+    }
+
+    // No token yet — the client must now call /login/verify-otp with the emailed code.
+    res.json({
+      success: true,
+      otpRequired: true,
+      email: user.email,
+      message: 'A login code has been sent to your email.'
+    });
+  } catch (error) {
+    console.error('[auth/login]', error);
+    res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
+  }
+});
+
+// ─── Step 2: verify the emailed OTP, then actually issue the JWT ────────────
+router.post('/login/verify-otp', async (req, res) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const code = String(req.body?.code || '').trim();
+
+    if (!email || !code) {
+      return res.status(400).json({ success: false, message: 'Please provide email and code' });
+    }
+
+    const user = await User.findOne({ email }).select('+otpCode +otpExpiresAt +otpAttempts');
+    if (!user) {
+      return res.status(401).json({ success: false, message: 'Invalid request' });
+    }
+
+    const result = await verifyOtp(user, code);
+    if (!result.ok) {
+      return res.status(401).json({ success: false, message: result.reason });
+    }
+
     const token = await issueToken(user, req, 'login');
 
     res.json({
@@ -128,7 +171,7 @@ router.post('/login', async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('[auth/login]', error);
+    console.error('[auth/login/verify-otp]', error);
     res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
 });
