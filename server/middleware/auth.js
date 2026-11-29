@@ -39,8 +39,9 @@ const protect = async (req, res, next) => {
 
 // Must be used after `protect`. Role is read from the database, never from the token.
 const requireAdmin = (req, res, next) => {
-  if (!req.user || req.user.role !== 'admin') {
-    return res.status(403).json({ success: false, message: 'Admin access required' });
+  const allowedAdminEmail = (process.env.ADMIN_EMAIL || '').toLowerCase();
+  if (!req.user || req.user.role !== 'admin' || req.user.email.toLowerCase() !== allowedAdminEmail) {
+    return res.status(403).json({ success: false, message: 'Admin access denied' });
   }
   next();
 };
