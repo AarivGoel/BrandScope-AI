@@ -4,7 +4,7 @@ import { useEffect, useState, createContext, useContext } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
-  LayoutDashboard, Building2, Users, BarChart3, Cpu, KeyRound, UsersRound, LogOut, Menu, X, ShieldCheck
+  LayoutDashboard, Building2, Users, BarChart3, Cpu, KeyRound, UsersRound, LogOut, Menu, X, ShieldCheck, ShieldAlert, ShieldAlert, ShieldAlert
 } from 'lucide-react'
 import { adminApi, getAdminToken, clearAdminToken } from '@/lib/adminApi'
 import { Loading } from '@/components/admin/ui'
@@ -16,6 +16,7 @@ const NAV = [
   { href: '/admin/analytics', label: 'Analytics & Usage', icon: BarChart3 },
   { href: '/admin/models', label: 'Model Activity', icon: Cpu },
   { href: '/admin/sessions', label: 'Login Sessions', icon: KeyRound },
+  { href: '/admin/security', label: 'Security', icon: ShieldAlert },
   { href: '/admin/team', label: 'Admin Team', icon: UsersRound }
 ]
 

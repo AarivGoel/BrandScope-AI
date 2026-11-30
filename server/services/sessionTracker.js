@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const LoginSession = require('../models/LoginSession');
 const User = require('../models/User');
+const { recordSuccessfulLogin } = require('./securityEvents');
 
 const JWT_SECRET = () => {
   const secret = process.env.JWT_SECRET;
@@ -52,6 +53,10 @@ async function issueToken(user, req, method = 'login') {
   } catch (err) {
     console.error('[SessionTracker] Could not record session:', err.message);
   }
+
+  // Security monitoring: record this login for the admin SIEM-lite report,
+  // flagging it if the IP or time of day is unusual for this account.
+  recordSuccessfulLogin({ email: user.email, req, role: user.role || 'user' });
 
   return token;
 }

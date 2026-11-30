@@ -6,6 +6,7 @@ const Analysis = require('../models/Analysis');
 const LoginSession = require('../models/LoginSession');
 const { protect, requireAdmin } = require('../middleware/auth');
 const { issueToken, endSession } = require('../services/sessionTracker');
+const { recordFailedLogin, recordLockout } = require('../services/securityEvents');
 
 const router = express.Router();
 
@@ -228,6 +229,7 @@ router.post('/auth/login', wrap(async (req, res) => {
   const now = Date.now();
   const entry = failedAttempts.get(key);
   if (entry && entry.count >= MAX_FAILURES && now - entry.first < LOCK_WINDOW_MS) {
+    recordLockout({ email, req, role: 'admin' });
     return res.status(429).json({ success: false, message: 'Too many failed attempts. Try again in 15 minutes.' });
   }
 
@@ -236,6 +238,7 @@ router.post('/auth/login', wrap(async (req, res) => {
   if (!ok) {
     const fresh = !entry || now - entry.first >= LOCK_WINDOW_MS;
     failedAttempts.set(key, fresh ? { count: 1, first: now } : { count: entry.count + 1, first: entry.first });
+    recordFailedLogin({ email, req, role: 'admin' });
     return res.status(401).json({ success: false, message: 'Invalid admin credentials' });
   }
 
@@ -712,6 +715,67 @@ router.get('/sessions', wrap(async (req, res) => {
     loginTrackingSince: since,
     summary: { ...counts, total: Object.values(counts).reduce((a, b) => a + b, 0), logins24h, logouts },
     sessions: out.rows,
+    pagination: { total, page, limit, pages: Math.max(1, Math.ceil(total / limit)) }
+  });
+}));
+
+// ─── Security monitoring (SIEM-lite) ───────────────────────────────────────
+
+const EVENT_TYPE_LABEL = {
+  login_success: 'Successful login',
+  login_failed: 'Failed login attempt',
+  lockout: 'Account locked (too many failures)'
+};
+
+router.get('/security', wrap(async (req, res) => {
+  const page = toInt(req.query.page, 1, 1, 100000);
+  const limit = toInt(req.query.limit, 25, 1, 100);
+  const range = parseRange(req.query.range || '7d');
+
+  const match = {};
+  Object.assign(match, dateMatch('createdAt', range.start));
+  if (['user', 'admin'].includes(req.query.role)) match.role = req.query.role;
+  if (['login_success', 'login_failed', 'lockout'].includes(req.query.type)) match.type = req.query.type;
+  if (req.query.flagged === 'true') match.flags = { $exists: true, $not: { $size: 0 } };
+  if (req.query.search) {
+    const re = new RegExp(escapeRegex(req.query.search.slice(0, 100)), 'i');
+    match.$or = [{ email: re }, { ip: re }];
+  }
+
+  const SecurityEvent = require('../models/SecurityEvent');
+
+  const [rows, total, summary] = await Promise.all([
+    SecurityEvent.find(match).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+    SecurityEvent.countDocuments(match),
+    Promise.all([
+      SecurityEvent.countDocuments({ type: 'login_failed', ...dateMatch('createdAt', new Date(Date.now() - DAY_MS)) }),
+      SecurityEvent.countDocuments({ type: 'lockout', ...dateMatch('createdAt', new Date(Date.now() - DAY_MS)) }),
+      SecurityEvent.countDocuments({ type: 'login_success', flags: { $exists: true, $not: { $size: 0 } }, ...dateMatch('createdAt', new Date(Date.now() - DAY_MS)) }),
+      SecurityEvent.countDocuments({ type: 'login_success', ...dateMatch('createdAt', new Date(Date.now() - DAY_MS)) })
+    ])
+  ]);
+
+  res.json({
+    success: true,
+    range: range.key,
+    summary: {
+      failedLogins24h: summary[0],
+      lockouts24h: summary[1],
+      flaggedLogins24h: summary[2],
+      successfulLogins24h: summary[3]
+    },
+    events: rows.map(e => ({
+      _id: e._id,
+      type: e.type,
+      label: EVENT_TYPE_LABEL[e.type] || e.type,
+      role: e.role,
+      email: e.email,
+      ip: e.ip,
+      userAgent: e.userAgent,
+      flags: e.flags || [],
+      details: e.details || '',
+      createdAt: e.createdAt
+    })),
     pagination: { total, page, limit, pages: Math.max(1, Math.ceil(total / limit)) }
   });
 }));

@@ -5,6 +5,7 @@ const { detectSegment } = require('../services/segmentDetector');
 const { protect } = require('../middleware/auth');
 const { issueToken, endSession } = require('../services/sessionTracker');
 const { createAndSendOtp, verifyOtp } = require('../services/otpService');
+const { recordFailedLogin, recordLockout } = require('../services/securityEvents');
 const router = express.Router();
 
 // ─── Brute-force / dictionary-attack protection for normal user login ──────
@@ -96,18 +97,21 @@ router.post('/login', async (req, res) => {
 
     const key = attemptKey(req, email);
     if (isLocked(key)) {
+      recordLockout({ email, req, role: 'user' });
       return res.status(429).json({ success: false, message: 'Too many failed attempts. Try again in 15 minutes.' });
     }
 
     const user = await User.findOne({ email }).select('+password');
     if (!user) {
       recordFailure(key);
+      recordFailedLogin({ email, req, role: 'user', details: 'No account with this email' });
       return res.status(401).json({ success: false, message: 'Invalid credentials' });
     }
 
     const isMatch = await user.comparePassword(password);
     if (!isMatch) {
       recordFailure(key);
+      recordFailedLogin({ email, req, role: 'user', details: 'Incorrect password' });
       return res.status(401).json({ success: false, message: 'Invalid credentials' });
     }
 
