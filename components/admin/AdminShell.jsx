@@ -4,7 +4,7 @@ import { useEffect, useState, createContext, useContext } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
-  LayoutDashboard, Building2, Users, BarChart3, Cpu, KeyRound, UsersRound, LogOut, Menu, X, ShieldCheck, ShieldAlert, ShieldAlert, ShieldAlert
+  LayoutDashboard, Building2, Users, BarChart3, Cpu, KeyRound, UsersRound, LogOut, Menu, X, ShieldCheck, ShieldAlert
 } from 'lucide-react'
 import { adminApi, getAdminToken, clearAdminToken } from '@/lib/adminApi'
 import { Loading } from '@/components/admin/ui'
