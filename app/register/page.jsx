@@ -18,7 +18,9 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false)
   const [detecting, setDetecting] = useState(false)
   const [error, setError] = useState('')
-  const { register } = useAuth()
+  const [otpStep, setOtpStep] = useState(false)
+  const [otpCode, setOtpCode] = useState('')
+  const { register, verifyRegisterOtp } = useAuth()
   const router = useRouter()
 
   const set = (k, v) => setForm(s => ({ ...s, [k]: v }))
@@ -53,10 +55,26 @@ export default function RegisterPage() {
     setLoading(true)
     setError('')
     try {
-      await register(form.company, form.email, form.password, form.segment)
-      router.push('/dashboard')
+      const data = await register(form.company, form.email, form.password, form.segment)
+      if (data.otpRequired) {
+        setOtpStep(true)
+      }
     } catch (err) {
       setError(err.message || 'Registration failed')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleVerifyOtp = async (e) => {
+    e.preventDefault()
+    setLoading(true)
+    setError('')
+    try {
+      await verifyRegisterOtp(form.email, otpCode)
+      router.push('/dashboard')
+    } catch (err) {
+      setError(err.message || 'Could not verify code')
     } finally {
       setLoading(false)
     }
@@ -73,8 +91,12 @@ export default function RegisterPage() {
               </div>
               <div className="font-bold text-xl">BrandScope <span className="text-coral">AI</span></div>
             </div>
-            <CardTitle className="font-display text-2xl">Create your account</CardTitle>
-            <p className="text-sm text-muted">Start analyzing your brand in seconds</p>
+            <CardTitle className="font-display text-2xl">
+              {otpStep ? 'Verify your email' : 'Create your account'}
+            </CardTitle>
+            <p className="text-sm text-muted">
+              {otpStep ? `Enter the code we sent to ${form.email}` : 'Start analyzing your brand in seconds'}
+            </p>
           </CardHeader>
           <CardContent>
             {error && (
@@ -82,41 +104,72 @@ export default function RegisterPage() {
                 <AlertCircle className="w-4 h-4 shrink-0" />{error}
               </div>
             )}
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <Label className="text-sm font-medium">Company Name</Label>
-                <div className="relative mt-1.5">
-                  <Input value={form.company} onChange={(e) => set('company', e.target.value)} placeholder="Acme Inc." className="pr-10" required />
-                  {detecting && <Loader2 className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-coral" />}
-                  {!detecting && form.segment && form.company.length > 2 && <Wand2 className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-green-500" />}
+
+            {otpStep ? (
+              <form onSubmit={handleVerifyOtp} className="space-y-4">
+                <div>
+                  <Label className="text-sm font-medium">Verification code</Label>
+                  <Input
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value)}
+                    placeholder="000000"
+                    maxLength={6}
+                    className="mt-1.5 tracking-widest text-center text-lg"
+                    required
+                  />
+                  <p className="text-xs text-muted mt-1">Code expires in 10 minutes</p>
                 </div>
+                <Button type="submit" disabled={loading} className="w-full bg-coral text-white hover:bg-coral-dark h-11">
+                  {loading ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Verifying...</> : <>Verify &amp; Create Account <ArrowRight className="w-4 h-4 ml-2" /></>}
+                </Button>
+                <button
+                  type="button"
+                  onClick={() => { setOtpStep(false); setOtpCode(''); setError('') }}
+                  className="w-full text-center text-sm text-muted hover:underline"
+                >
+                  Back to edit details
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <div>
+                  <Label className="text-sm font-medium">Company Name</Label>
+                  <div className="relative mt-1.5">
+                    <Input value={form.company} onChange={(e) => set('company', e.target.value)} placeholder="Acme Inc." className="pr-10" required />
+                    {detecting && <Loader2 className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-coral" />}
+                    {!detecting && form.segment && form.company.length > 2 && <Wand2 className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-green-500" />}
+                  </div>
+                </div>
+                <div>
+                  <Label className="text-sm font-medium">Email</Label>
+                  <Input type="email" value={form.email} onChange={(e) => set('email', e.target.value)} placeholder="you@company.com" className="mt-1.5" required />
+                </div>
+                <div>
+                  <Label className="text-sm font-medium">Password</Label>
+                  <Input type="password" value={form.password} onChange={(e) => set('password', e.target.value)} placeholder="••••••••" className="mt-1.5" required minLength={6} />
+                  <p className="text-xs text-muted mt-1">At least 6 characters</p>
+                </div>
+                <div>
+                  <Label className="text-sm font-medium">Customer Segment {detecting && <span className="text-coral text-xs">(auto-detecting...)</span>}</Label>
+                  <Select value={form.segment} onValueChange={(v) => set('segment', v)}>
+                    <SelectTrigger className="mt-1.5"><SelectValue placeholder="Select your industry" /></SelectTrigger>
+                    <SelectContent>
+                      {SEGMENTS.map(s => <SelectItem key={s} value={s.toLowerCase().replace(/\s+/g, '-')}>{s}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <Button type="submit" disabled={loading} className="w-full bg-coral text-white hover:bg-coral-dark h-11">
+                  {loading ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Sending code...</> : <>Create Account <ArrowRight className="w-4 h-4 ml-2" /></>}
+                </Button>
+              </form>
+            )}
+
+            {!otpStep && (
+              <div className="text-center text-sm text-muted mt-6">
+                Already have an account?{' '}
+                <button onClick={() => router.push('/login')} className="text-coral font-semibold hover:underline">Log in</button>
               </div>
-              <div>
-                <Label className="text-sm font-medium">Email</Label>
-                <Input type="email" value={form.email} onChange={(e) => set('email', e.target.value)} placeholder="you@company.com" className="mt-1.5" required />
-              </div>
-              <div>
-                <Label className="text-sm font-medium">Password</Label>
-                <Input type="password" value={form.password} onChange={(e) => set('password', e.target.value)} placeholder="••••••••" className="mt-1.5" required minLength={6} />
-                <p className="text-xs text-muted mt-1">At least 6 characters</p>
-              </div>
-              <div>
-                <Label className="text-sm font-medium">Customer Segment {detecting && <span className="text-coral text-xs">(auto-detecting...)</span>}</Label>
-                <Select value={form.segment} onValueChange={(v) => set('segment', v)}>
-                  <SelectTrigger className="mt-1.5"><SelectValue placeholder="Select your industry" /></SelectTrigger>
-                  <SelectContent>
-                    {SEGMENTS.map(s => <SelectItem key={s} value={s.toLowerCase().replace(/\s+/g, '-')}>{s}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-              <Button type="submit" disabled={loading} className="w-full bg-coral text-white hover:bg-coral-dark h-11">
-                {loading ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Creating account...</> : <>Create Account <ArrowRight className="w-4 h-4 ml-2" /></>}
-              </Button>
-            </form>
-            <div className="text-center text-sm text-muted mt-6">
-              Already have an account?{' '}
-              <button onClick={() => router.push('/login')} className="text-coral font-semibold hover:underline">Log in</button>
-            </div>
+            )}
           </CardContent>
         </Card>
       </div>

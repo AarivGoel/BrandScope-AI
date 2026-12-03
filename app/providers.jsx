@@ -56,8 +56,17 @@ export function Providers({ children }) {
     return data
   }
 
+  // Step 1: submit the form. The server emails a code instead of creating the
+  // account right away.
   const register = async (companyName, email, password, customerSegment) => {
     const data = await api.auth.register({ companyName, email, password, customerSegment })
+    return data
+  }
+
+  // Step 2: submit the emailed code. Only on success is the account actually
+  // created and a token issued.
+  const verifyRegisterOtp = async (email, code) => {
+    const data = await api.auth.verifyRegisterOtp({ email, code })
     if (data.success) {
       localStorage.setItem('bs_token', data.token)
       localStorage.setItem('bs_user', JSON.stringify(data.user))
@@ -95,7 +104,7 @@ export function Providers({ children }) {
   if (!mounted || loading) return null
 
   return (
-    <AuthContext.Provider value={{ user, company, login, verifyLoginOtp, register, logout, refreshCompany }}>
+    <AuthContext.Provider value={{ user, company, login, verifyLoginOtp, register, verifyRegisterOtp, logout, refreshCompany }}>
       {children}
     </AuthContext.Provider>
   )

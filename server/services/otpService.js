@@ -104,4 +104,4 @@ async function verifyOtp(user, submittedCode) {
   return { ok: true };
 }
 
-module.exports = { createAndSendOtp, verifyOtp };
+module.exports = { createAndSendOtp, verifyOtp, generateOtp, hashOtp, sendOtpEmail };

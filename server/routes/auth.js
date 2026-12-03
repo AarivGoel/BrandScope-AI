@@ -4,7 +4,7 @@ const Company = require('../models/Company');
 const { detectSegment } = require('../services/segmentDetector');
 const { protect } = require('../middleware/auth');
 const { issueToken, endSession } = require('../services/sessionTracker');
-const { createAndSendOtp, verifyOtp } = require('../services/otpService');
+const { createAndSendOtp, verifyOtp, generateOtp, hashOtp, sendOtpEmail } = require('../services/otpService');
 const { recordFailedLogin, recordLockout } = require('../services/securityEvents');
 const router = express.Router();
 
@@ -14,6 +14,16 @@ const router = express.Router();
 const failedAttempts = new Map();
 const LOCK_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 const MAX_FAILURES = 5;
+
+// ─── Pending (unverified) registrations ─────────────────────────────────────
+// Held in memory only, keyed by email, until the emailed code is confirmed.
+// Nothing is written to the database until then, so a fake/unreachable email
+// can never become a real account, and a half-finished signup never leaves an
+// orphaned user record behind. Expires with the code (10 min) or on restart —
+// an accepted trade-off on a single free-tier instance.
+const pendingRegistrations = new Map();
+const REG_OTP_EXPIRY_MS = 10 * 60 * 1000;
+const REG_MAX_OTP_ATTEMPTS = 5;
 
 function attemptKey(req, email) {
   const fwd = req.headers['x-forwarded-for'];
@@ -40,7 +50,10 @@ function clearFailures(key) {
 
 router.post('/register', async (req, res) => {
   try {
-    const { companyName, email, password, customerSegment } = req.body;
+    const companyName = req.body?.companyName;
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const password = req.body?.password;
+    const customerSegment = req.body?.customerSegment;
 
     if (!companyName || !email || !password) {
       return res.status(400).json({ success: false, message: 'Please provide all required fields' });
@@ -55,22 +68,100 @@ router.post('/register', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Email already registered' });
     }
 
-    // .toLowerCase() here also fixes the earlier segment-casing bug (segmentDetector
-    // returns capitalized names, but the User schema enum only accepts lowercase).
     const detectedSegment = customerSegment || detectSegment(companyName, '').toLowerCase();
 
-    const user = await User.create({
+    // Nothing is written to the database yet — the account is only created once
+    // the emailed code is verified, in /register/verify-otp below.
+    const code = generateOtp();
+    pendingRegistrations.set(email, {
       companyName,
-      email,
       password,
-      customerSegment: detectedSegment
+      customerSegment: detectedSegment,
+      otpHash: hashOtp(code),
+      otpExpiresAt: Date.now() + REG_OTP_EXPIRY_MS,
+      otpAttempts: 0
+    });
+
+    try {
+      await sendOtpEmail(email, code);
+    } catch (sendError) {
+      pendingRegistrations.delete(email);
+      console.error('[auth/register] Could not send OTP:', sendError.message);
+      return res.status(500).json({ success: false, message: 'Could not send verification code. Please try again shortly.' });
+    }
+
+    res.json({
+      success: true,
+      otpRequired: true,
+      email,
+      message: 'A verification code has been sent to your email.'
+    });
+  } catch (error) {
+    if (error.name === 'ValidationError') {
+      const fieldMessages = {
+        password: 'Password must be at least 6 characters long',
+        email: 'Please enter a valid email address',
+        companyName: 'Please enter a valid company name',
+        customerSegment: 'Please select a valid customer segment'
+      };
+      const firstField = Object.keys(error.errors)[0];
+      return res.status(400).json({
+        success: false,
+        message: fieldMessages[firstField] || 'Please check your details and try again'
+      });
+    }
+    console.error('[auth/register]', error);
+    res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
+  }
+});
+
+// ─── Step 2 of registration: verify the emailed code, then actually create the
+// account. Mirrors /login/verify-otp, but creates User + Company instead of
+// just issuing a token to an already-existing one. ──────────────────────────
+router.post('/register/verify-otp', async (req, res) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const code = String(req.body?.code || '').trim();
+
+    if (!email || !code) {
+      return res.status(400).json({ success: false, message: 'Please provide email and code' });
+    }
+
+    const pending = pendingRegistrations.get(email);
+    if (!pending) {
+      return res.status(400).json({ success: false, message: 'No pending registration found. Please sign up again.' });
+    }
+
+    if (Date.now() > pending.otpExpiresAt) {
+      pendingRegistrations.delete(email);
+      return res.status(400).json({ success: false, message: 'Code expired. Please sign up again.' });
+    }
+
+    if (pending.otpAttempts >= REG_MAX_OTP_ATTEMPTS) {
+      pendingRegistrations.delete(email);
+      return res.status(400).json({ success: false, message: 'Too many incorrect attempts. Please sign up again.' });
+    }
+
+    const matches = code.length === 6 && hashOtp(code) === pending.otpHash;
+    if (!matches) {
+      pending.otpAttempts += 1;
+      return res.status(401).json({ success: false, message: 'Incorrect code.' });
+    }
+
+    pendingRegistrations.delete(email);
+
+    const user = await User.create({
+      companyName: pending.companyName,
+      email,
+      password: pending.password,
+      customerSegment: pending.customerSegment
     });
 
     await Company.create({
       userId: user._id,
-      companyName,
-      industry: detectedSegment,
-      detectedSegment
+      companyName: pending.companyName,
+      industry: pending.customerSegment,
+      detectedSegment: pending.customerSegment
     });
 
     const token = await issueToken(user, req, 'register');
@@ -99,7 +190,7 @@ router.post('/register', async (req, res) => {
         message: fieldMessages[firstField] || 'Please check your details and try again'
       });
     }
-    console.error('[auth/register]', error);
+    console.error('[auth/register/verify-otp]', error);
     res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
 });
