@@ -41,8 +41,12 @@ router.put('/', protect, async (req, res) => {
 
     res.json({ success: true, company });
   } catch (error) {
-   console.error('[company/PUT]', error);
-  res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
+    if (error.name === 'ValidationError') {
+      const firstMessage = Object.values(error.errors)[0]?.message || 'Please check your details and try again';
+      return res.status(400).json({ success: false, message: firstMessage });
+    }
+    console.error('[company/PUT]', error);
+    res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
 });
 

@@ -33,6 +33,10 @@ router.post('/recommend', protect, async (req, res) => {
 
     res.json({ success: true, ...result });
   } catch (error) {
+    if (error.name === 'ValidationError') {
+      const firstMessage = Object.values(error.errors)[0]?.message || 'Please check your details and try again';
+      return res.status(400).json({ success: false, message: firstMessage });
+    }
     const isModelUnavailable = error.name === 'AbortError' || error.cause?.code === 'ECONNREFUSED';
     res.status(isModelUnavailable ? 503 : 502).json({
       success: false,

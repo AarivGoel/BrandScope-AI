@@ -46,6 +46,10 @@ export default function RegisterPage() {
   const handleSubmit = async (e) => {
     e.preventDefault()
     if (!form.company || !form.email || !form.password || !form.segment) return
+    if (form.password.length < 6) {
+      setError('Password must be at least 6 characters long')
+      return
+    }
     setLoading(true)
     setError('')
     try {
@@ -93,7 +97,8 @@ export default function RegisterPage() {
               </div>
               <div>
                 <Label className="text-sm font-medium">Password</Label>
-                <Input type="password" value={form.password} onChange={(e) => set('password', e.target.value)} placeholder="••••••••" className="mt-1.5" required />
+                <Input type="password" value={form.password} onChange={(e) => set('password', e.target.value)} placeholder="••••••••" className="mt-1.5" required minLength={6} />
+                <p className="text-xs text-muted mt-1">At least 6 characters</p>
               </div>
               <div>
                 <Label className="text-sm font-medium">Customer Segment {detecting && <span className="text-coral text-xs">(auto-detecting...)</span>}</Label>

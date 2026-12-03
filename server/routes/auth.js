@@ -46,12 +46,18 @@ router.post('/register', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Please provide all required fields' });
     }
 
+    if (password.length < 6) {
+      return res.status(400).json({ success: false, message: 'Password must be at least 6 characters long' });
+    }
+
     const userExists = await User.findOne({ email });
     if (userExists) {
       return res.status(400).json({ success: false, message: 'Email already registered' });
     }
 
-    const detectedSegment = customerSegment || detectSegment(companyName, '');
+    // .toLowerCase() here also fixes the earlier segment-casing bug (segmentDetector
+    // returns capitalized names, but the User schema enum only accepts lowercase).
+    const detectedSegment = customerSegment || detectSegment(companyName, '').toLowerCase();
 
     const user = await User.create({
       companyName,
@@ -80,6 +86,10 @@ router.post('/register', async (req, res) => {
       }
     });
   } catch (error) {
+    if (error.name === 'ValidationError') {
+      const firstMessage = Object.values(error.errors)[0]?.message || 'Please check your details and try again';
+      return res.status(400).json({ success: false, message: firstMessage });
+    }
     console.error('[auth/register]', error);
     res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
