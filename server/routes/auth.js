@@ -87,8 +87,17 @@ router.post('/register', async (req, res) => {
     });
   } catch (error) {
     if (error.name === 'ValidationError') {
-      const firstMessage = Object.values(error.errors)[0]?.message || 'Please check your details and try again';
-      return res.status(400).json({ success: false, message: firstMessage });
+      const fieldMessages = {
+        password: 'Password must be at least 6 characters long',
+        email: 'Please enter a valid email address',
+        companyName: 'Please enter a valid company name',
+        customerSegment: 'Please select a valid customer segment'
+      };
+      const firstField = Object.keys(error.errors)[0];
+      return res.status(400).json({
+        success: false,
+        message: fieldMessages[firstField] || 'Please check your details and try again'
+      });
     }
     console.error('[auth/register]', error);
     res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });

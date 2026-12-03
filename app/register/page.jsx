@@ -30,7 +30,7 @@ export default function RegisterPage() {
       const data = await api.company.detectSegment({ companyName: form.company, website: '' })
       if (data.success) {
         const seg = SEGMENTS.find(s => s.toLowerCase() === data.detectedSegment.toLowerCase()) || ''
-        if (seg) set('segment', seg.toLowerCase())
+        if (seg) set('segment', seg.toLowerCase().replace(/\s+/g, '-'))
       }
     } catch {}
     setDetecting(false)
@@ -105,7 +105,7 @@ export default function RegisterPage() {
                 <Select value={form.segment} onValueChange={(v) => set('segment', v)}>
                   <SelectTrigger className="mt-1.5"><SelectValue placeholder="Select your industry" /></SelectTrigger>
                   <SelectContent>
-                    {SEGMENTS.map(s => <SelectItem key={s} value={s.toLowerCase()}>{s}</SelectItem>)}
+                    {SEGMENTS.map(s => <SelectItem key={s} value={s.toLowerCase().replace(/\s+/g, '-')}>{s}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
